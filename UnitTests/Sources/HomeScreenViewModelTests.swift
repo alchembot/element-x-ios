@@ -610,6 +610,23 @@ final class HomeScreenViewModelTests {
         try await failure.fulfill()
     }
     
+    @Test("Republishing an identical room list doesn't update the view state")
+    func identicalRoomListDoesNotUpdateViewState() async throws {
+        let (roomListSubject, stateSubject) = setupViewModelWithManualProvider()
+        stateSubject.send(.loaded(totalNumberOfRooms: 8))
+        let deferred = deferFulfillment(context.$viewState) { $0.roomListMode == .rooms }
+        roomListSubject.send(.mockRooms)
+        try await deferred.fulfill()
+        
+        // Sliding sync delivers diff batches in bursts, one that leaves the rows unchanged
+        // shouldn't rebuild and republish the whole home screen state.
+        let failure = deferFailure(context.$viewState.dropFirst(), timeout: .milliseconds(300)) { _ in true }
+        for _ in 0..<10 {
+            roomListSubject.send(.mockRooms)
+        }
+        try await failure.fulfill()
+    }
+    
     private func setupViewModelWithManualProvider(state: RoomSummaryProviderState = .notLoaded) -> (CurrentValueSubject<[RoomSummary], Never>, CurrentValueSubject<RoomSummaryProviderState, Never>) {
         let roomListSubject = CurrentValueSubject<[RoomSummary], Never>([])
         let stateSubject = CurrentValueSubject<RoomSummaryProviderState, Never>(state)
