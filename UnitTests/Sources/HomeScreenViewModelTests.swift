@@ -594,6 +594,16 @@ final class HomeScreenViewModelTests {
         try await deferred.fulfill()
     }
     
+    @Test("Skeleton placeholder rooms keep their identities across reads")
+    func roomListModeSkeletonsStableIdentities() {
+        _ = setupViewModelWithManualProvider()
+        #expect(context.viewState.roomListMode == .skeletons)
+        
+        let firstRead = context.viewState.visibleRooms.map(\.id)
+        let secondRead = context.viewState.visibleRooms.map(\.id)
+        #expect(firstRead == secondRead)
+    }
+    
     @Test("The room list doesn't return to skeletons when every room is filtered out")
     func roomListModeFilteredOut() async throws {
         let (roomListSubject, stateSubject) = setupViewModelWithManualProvider()
