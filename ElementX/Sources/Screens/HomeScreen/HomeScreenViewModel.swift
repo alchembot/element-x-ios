@@ -428,6 +428,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             rooms.append(room)
         }
         
+        // Assigning an unchanged list would still republish the whole view state.
+        guard rooms != state.rooms else { return }
         state.rooms = rooms
     }
     
