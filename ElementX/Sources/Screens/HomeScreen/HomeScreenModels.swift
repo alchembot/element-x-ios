@@ -134,8 +134,8 @@ struct HomeScreenViewState: BindableState {
     var bindings: HomeScreenViewStateBindings
     
     var placeholderRooms: [HomeScreenRoom] {
-        (1...10).map { _ in
-            HomeScreenRoom.placeholder()
+        (1...10).map { index in
+            HomeScreenRoom.placeholder(id: "placeholder-\(index)")
         }
     }
     
@@ -242,8 +242,8 @@ struct HomeScreenRoom: Identifiable, Equatable {
         }
     }
     
-    static func placeholder() -> HomeScreenRoom {
-        HomeScreenRoom(id: UUID().uuidString,
+    static func placeholder(id: String = UUID().uuidString) -> HomeScreenRoom {
+        HomeScreenRoom(id: id,
                        roomID: nil,
                        type: .placeholder,
                        badges: .init(isDotShown: false, notificationCount: 0, isMentionShown: false, isMuteShown: false, callBadgeType: .none),
