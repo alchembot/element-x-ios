@@ -508,4 +508,23 @@ final class RoomScreenViewModelTests {
         }
         try await deferredWorldReadable.fulfill()
     }
+    
+    @Test("The DM verification badge falls back to not verified when the recipient's identity isn't known yet")
+    func dmVerificationBadgeWithUnknownIdentity() async throws {
+        let clientProxy = ClientProxyMock(.init())
+        // A freshly invited user, e.g. on another homeserver, may not have published their identity yet.
+        clientProxy.userIdentityForFallBackToServerReturnValue = .success(nil)
+        let roomProxyMock = JoinedRoomProxyMock(.init(isDirect: true, members: [.mockMe, .mockAlice]))
+        let viewModel = RoomScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                            roomProxy: roomProxyMock,
+                                            initialSelectedPinnedEventID: nil,
+                                            analyticsService: AnalyticsServiceMock(.init()),
+                                            userIndicatorController: UserIndicatorControllerMock())
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { viewState in
+            viewState.dmRecipientDetails.verification == .notVerified
+        }
+        try await deferred.fulfill()
+        #expect(clientProxy.userIdentityForFallBackToServerCalled)
+    }
 }
