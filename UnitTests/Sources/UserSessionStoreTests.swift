@@ -101,6 +101,32 @@ struct UserSessionStoreTests {
         #expect(userSession.clientProxy.userID == "@alice:matrix.org")
     }
     
+    @Test("Restoring an account doesn't wait for the main thread")
+    func restoreWhileMainThreadIsBusy() async throws {
+        // Given valid session data.
+        let sessionDirectories = try makeValidSessionDirectories()
+        defer { try? sessionDirectories.delete() }
+        let credentials = makeCredentials(sessionDirectories: sessionDirectories)
+        keychainController.restorationTokensReturnValue = [credentials]
+        let client = ClientSDKMock(.init(userID: credentials.userID))
+        let clientRequested = DispatchSemaphore(value: 0)
+        clientFactory.makeAppClientCredentialsClientSessionDelegateAppSettingsAppHooksClosure = { @Sendable _, _, _, _ in
+            clientRequested.signal()
+            return client
+        }
+        
+        // When restoring the session while the main thread is busy, as it is when the first scene is brought up at launch.
+        let restoration = Task.detached { [store] in
+            guard case .success = await store.restoreUserSession(userID: credentials.userID) else { return false }
+            return true
+        }
+        let isClientRequested = blockMainThread(until: clientRequested)
+        
+        // Then building the client should have started before the main thread was free again.
+        #expect(isClientRequested)
+        #expect(await restoration.value, "Restoration should succeed.")
+    }
+    
     // MARK: - Session creation
     
     @Test("A user session is built for a new client and its credentials are stored")
@@ -163,6 +189,11 @@ struct UserSessionStoreTests {
     // MARK: - Helpers
     
     private enum TestError: Error { case generic }
+    
+    /// Blocks the main thread until the semaphore is signalled, returning `false` if that takes longer than 5 seconds.
+    private func blockMainThread(until semaphore: DispatchSemaphore) -> Bool {
+        semaphore.wait(timeout: .now() + 5) == .success
+    }
     
     private func makeCredentials(sessionDirectories: SessionDirectories, userID: String = "@alice:matrix.org") -> KeychainCredentials {
         let session = Session(accessToken: "accessToken",
