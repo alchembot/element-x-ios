@@ -40,6 +40,8 @@ class ClientProxy: ClientProxyProtocol {
     
     // periphery:ignore - required for instance retention in the rust codebase
     private var verificationStateListenerTaskHandle: TaskHandle?
+    /// Serialises verification state updates so that overlapping ones never build a session verification proxy each.
+    private var verificationStateUpdateTask: Task<Void, Never>?
     
     // periphery:ignore - required for instance retention in the rust codebase
     private var sendQueueStatusListenerTaskHandle: TaskHandle?
@@ -1034,8 +1036,12 @@ class ClientProxy: ClientProxyProtocol {
         })
         
         await updateVerificationState(client.encryption().verificationState())
-        verificationStateListenerTaskHandle = client.encryption().verificationStateListener(listener: SDKListener { [weak self] verificationState in
-            Task { await self?.updateVerificationState(verificationState) }
+        verificationStateListenerTaskHandle = client.encryption().verificationStateListener(listener: SDKListener.onMainActor { [weak self] verificationState in
+            let previousTask = self?.verificationStateUpdateTask
+            self?.verificationStateUpdateTask = Task {
+                await previousTask?.value
+                await self?.updateVerificationState(verificationState)
+            }
         })
         
         sendQueueStatusListenerTaskHandle = client.subscribeToSendQueueStatus(listener: SDKListener.onMainActor { [weak self] roomID, error in
