@@ -156,10 +156,20 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
             return
         }
         
-        roomInfoObservationToken = room.subscribeToRoomInfoUpdates(listener: SDKListener.onMainActor { [weak self] roomInfo in
+        let listener: SDKListener<RoomInfo> = .onMainActor { [weak self] roomInfo in
             MXLog.info("Received room info update")
             self?.infoSubject.send(RoomInfoProxy(roomInfo: roomInfo))
-        })
+        }
+        roomInfoObservationToken = room.subscribeToRoomInfoUpdates(listener: listener)
+        
+        // The SDK only reports changes made after subscribing, so catch up on any made since the info was first read.
+        Task {
+            do {
+                try await listener.call(roomInfo: room.roomInfo())
+            } catch {
+                MXLog.error("Failed refreshing the room info with error: \(error)")
+            }
+        }
     }
     
     func timelineFocusedOnEvent(eventID: String, numberOfEvents: UInt16) async -> Result<TimelineProxyProtocol, RoomProxyError> {
