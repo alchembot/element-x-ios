@@ -62,6 +62,21 @@ struct JoinedRoomProxyTests {
         #expect(try await typingMembers.fulfill() == ["@bob:matrix.org", "@carol:matrix.org"])
     }
     
+    @Test("A room info change made after the proxy reads it but before the room is subscribed to is still published")
+    func roomInfoChangeBeforeSubscribing() async throws {
+        room.timelineWithConfigurationConfigurationClosure = { [room] _ in
+            let updatedInfo = RoomInfo.mock(id: "!room:matrix.org", isDM: true)
+            room.roomInfoReturnValue = updatedInfo
+            // Like the SDK, only tell a listener that is already subscribed.
+            room.subscribeToRoomInfoUpdatesListenerReceivedListener?.call(roomInfo: updatedInfo)
+            return makeTimeline()
+        }
+        let roomProxy = try await makeSubscribedRoom(members: []).proxy
+        
+        let becameDM = deferFulfillment(roomProxy.infoPublisher) { $0.isDM }
+        try await becameDM.fulfill()
+    }
+    
     @Test("Room permalinks are generated as the configured permalink type",
           arguments: [(PermalinkType.matrixTo, "https://matrix.to/#/!room:matrix.org"),
                       (.uri, "matrix:roomid/room:matrix.org")])
@@ -182,7 +197,7 @@ private extension RoomMember {
 }
 
 private extension RoomInfo {
-    static func mock(id: String) -> RoomInfo {
+    static func mock(id: String, isDM: Bool = false) -> RoomInfo {
         RoomInfo(id: id,
                  encryptionState: .notEncrypted,
                  creators: nil,
@@ -191,7 +206,7 @@ private extension RoomInfo {
                  topic: nil,
                  avatarUrl: nil,
                  isDirect: false,
-                 isDm: false,
+                 isDm: isDM,
                  isPublic: nil,
                  isSpace: false,
                  successorRoom: nil,
