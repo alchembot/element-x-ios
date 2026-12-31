@@ -546,11 +546,15 @@ final class HomeScreenViewModelTests {
         #expect(context.viewState.roomListMode == .rooms)
     }
     
-    @Test("The room list shows skeletons until the rooms have been published")
+    @Test("The room list shows stable skeletons until the rooms have been published")
     func roomListModeSkeletons() async throws {
         let (roomListSubject, stateSubject) = setupViewModelWithManualProvider()
         
         #expect(context.viewState.roomListMode == .skeletons)
+        
+        // The placeholders must keep their identities, otherwise the list rebuilds them on every update.
+        let placeholderIDs = context.viewState.visibleRooms.map(\.id)
+        #expect(context.viewState.visibleRooms.map(\.id) == placeholderIDs)
         
         // The provider reports loaded before the first summaries have been published.
         let failure = deferFailure(context.$viewState, timeout: .milliseconds(300)) { $0.roomListMode != .skeletons }
@@ -575,10 +579,14 @@ final class HomeScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test("A loaded room list goes straight to the cached rooms once they're published")
+    @Test("A loaded room list goes straight from stable placeholders to the cached rooms once they're published")
     func roomListModeCachedRooms() async throws {
         let (roomListSubject, _) = setupViewModelWithManualProvider(state: .loaded(totalNumberOfRooms: 8))
         #expect(context.viewState.roomListMode == .awaitingCachedRooms)
+        
+        // The placeholders must keep their identities, otherwise the list rebuilds them on every update.
+        let placeholderIDs = context.viewState.visibleRooms.map(\.id)
+        #expect(context.viewState.visibleRooms.map(\.id) == placeholderIDs)
         
         let deferred = deferFulfillment(context.$viewState) { $0.roomListMode == .rooms }
         roomListSubject.send(.mockRooms)
