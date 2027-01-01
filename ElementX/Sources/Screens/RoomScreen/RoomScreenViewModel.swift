@@ -282,7 +282,7 @@ class RoomScreenViewModel: RoomScreenViewModelType, RoomScreenViewModelProtocol 
         }
         
         guard let userIdentity else {
-            MXLog.failure("User identity should be known at this point")
+            MXLog.info("The DM recipient's identity isn't known yet")
             state.dmRecipientDetails.verification = .notVerified
             return
         }
