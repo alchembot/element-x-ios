@@ -19,6 +19,7 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
     private let eventStringBuilder: RoomEventStringBuilder
     
     private var roomInfoObservationToken: TaskHandle?
+    private var hasReceivedRoomInfoUpdate = false
     // periphery:ignore - required for instance retention in the rust codebase
     private var typingNotificationObservationToken: TaskHandle?
     // periphery:ignore - required for instance retention in the rust codebase
@@ -158,8 +159,21 @@ class JoinedRoomProxy: JoinedRoomProxyProtocol {
         
         roomInfoObservationToken = room.subscribeToRoomInfoUpdates(listener: SDKListener.onMainActor { [weak self] roomInfo in
             MXLog.info("Received room info update")
+            self?.hasReceivedRoomInfoUpdate = true
             self?.infoSubject.send(RoomInfoProxy(roomInfo: roomInfo))
         })
+        
+        // The SDK only reports changes made after subscribing, so catch up on any made since the info was first read.
+        Task {
+            do {
+                let roomInfo = try await room.roomInfo()
+                // An update received in the meantime is at least as recent.
+                guard !hasReceivedRoomInfoUpdate else { return }
+                infoSubject.send(RoomInfoProxy(roomInfo: roomInfo))
+            } catch {
+                MXLog.error("Failed refreshing the room info with error: \(error)")
+            }
+        }
     }
     
     func timelineFocusedOnEvent(eventID: String, numberOfEvents: UInt16) async -> Result<TimelineProxyProtocol, RoomProxyError> {
